@@ -74,6 +74,18 @@ def update_status(item_id: int, status: str, actor: str) -> dict[str, Any]:
     return item
 
 
+def append_red_note(conn, el_id: int, text: str, actor: str) -> None:
+    """红灯说明回 EL 结果详情：只追加说明，不动 status/dark_pct，缺陷档不洗白。"""
+    row = conn.execute("SELECT note FROM el_inspect WHERE id=?", (el_id,)).fetchone()
+    if not row:
+        return
+    note = ((row["note"] or "") + " " + text).strip()
+    conn.execute(
+        "UPDATE el_inspect SET note=?, updated_at=? WHERE id=?",
+        (note, now_iso(), el_id),
+    )
+
+
 def search_keyword(kw: str) -> list[dict[str, Any]]:
     kw = (kw or "").strip()
     rows = list_items(500)
@@ -88,7 +100,30 @@ def summarize() -> dict[str, Any]:
     for r in rows:
         st = str(r.get("status") or "未知")
         by[st] = by.get(st, 0) + 1
-    return {"title": "EL检测", "total": len(rows), "by_status": by}
+    # 隐裂分档墙：逐档定色，供结果卡片墙同步拦截
+    from services.elred import EL_RED_DARK_PCT, row_is_green, row_is_red
+
+    wall = []
+    for r in rows:
+        verdict = "red" if row_is_red(r) else ("green" if row_is_green(r) else "pending")
+        wall.append(
+            {
+                "id": r["id"],
+                "el_no": r["el_no"],
+                "batch_no": r["batch_no"],
+                "status": r["status"],
+                "dark_pct": r["dark_pct"],
+                "verdict": verdict,
+                "note": r.get("note"),
+            }
+        )
+    return {
+        "title": "EL检测",
+        "total": len(rows),
+        "by_status": by,
+        "wall": wall,
+        "red_threshold": EL_RED_DARK_PCT,
+    }
 
 
 def page_bundle() -> dict[str, Any]:

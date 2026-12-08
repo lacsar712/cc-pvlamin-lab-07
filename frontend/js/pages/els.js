@@ -2,11 +2,24 @@
 (function () {
   const api = "/api/els";
   const title = "EL检测";
+  function renderWall(wall) {
+    const el = document.getElementById("card-wall");
+    if (!el) return;
+    if (!wall || !wall.length) { el.innerHTML = '<p class="muted">暂无EL结果</p>'; return; }
+    el.innerHTML = wall.map((w) => {
+      const cls = w.verdict === "red" ? "err" : (w.verdict === "green" ? "ok" : "warn");
+      const tag = w.verdict === "red" ? "红灯·已拦截边框封装写口" : (w.verdict === "green" ? "绿灯·可进签发读轨" : "待定");
+      return `<div class="wall-cell ${cls}"><b>${w.el_no}</b> · ${w.batch_no}<br/>` +
+        `<span class="chip ${cls}">${tag}</span> <span class="muted">status=${w.status} dark_pct=${w.dark_pct}</span><br/>` +
+        `<span class="muted">${w.note || ""}</span></div>`;
+    }).join("");
+  }
   async function refresh() {
     const rows = await PV.get(api);
     PV.renderTable(document.getElementById("data-table"), rows.items || [], ["id", "status", "note"]);
     const sum = await PV.get(api + "/summary");
     document.getElementById("summary-box").textContent = JSON.stringify(sum, null, 2);
+    renderWall(sum.wall || []);
   }
   function bind() {
     PV.wireChrome();

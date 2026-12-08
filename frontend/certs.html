@@ -15,6 +15,14 @@
       <p id="session-banner" class="muted">加载会话…</p>
     </header>
     <div id="flash-bar" class="flash hidden"></div>
+    <section class="card" id="sign-bar">
+      <h2>签发问询顶栏</h2>
+      <div class="row">
+        <label>批号<input id="sign-batch" placeholder="批号" /></label>
+        <button type="button" id="btn-sign">问询</button>
+      </div>
+      <div id="sign-out" style="margin-top:8px"></div>
+    </section>
     <section class="card">
       <div class="card-head"><h2>在仓数据</h2><button type="button" id="btn-refresh">刷新</button></div>
       <div id="data-table"></div>

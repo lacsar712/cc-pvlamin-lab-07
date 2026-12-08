@@ -1,7 +1,12 @@
 # -*- coding: utf-8 -*-
-"""光伏层压台 · 边框封装（硫化Tc90/生胎入模/鞣制灰碱/游丝位差/试块标养/F0杀菌/窑火入窑 禁同骨）。"""
+"""光伏层压台 · 边框封装（硫化Tc90/生胎入模/鞣制灰碱/游丝位差/试块标养/F0杀菌/窑火入窑 禁同骨）。
+
+EL 红灯禁本席写口：红灯档同事务拒写主边，铝框血缘边同写零增；
+压框意图沉旁路账册双轨影子包（只读归档），主席零改。
+"""
 from __future__ import annotations
 
+import sqlite3
 from typing import Any
 
 from db import audit, connect, now_iso
@@ -17,6 +22,26 @@ def get_item(item_id: int) -> dict[str, Any] | None:
     with connect() as conn:
         r = conn.execute("SELECT * FROM frame_pack WHERE id=?", (item_id,)).fetchone()
     return dict(r) if r else None
+
+
+def _shadow_double_write(conn, data: dict[str, Any], verdict: dict[str, Any], actor: str) -> None:
+    """乙侧旁路账册：双写两轨影子边框包（intent/ledger），只读归档。"""
+    el_no = (verdict.get("row") or {}).get("el_no")
+    for track in ("intent", "ledger"):
+        conn.execute(
+            "INSERT INTO frame_shadow(frame_no, batch_no, seal_mm, track, el_no, reason, actor, created_at)"
+            " VALUES (?,?,?,?,?,?,?,?)",
+            (
+                data["frame_no"],
+                data["batch_no"],
+                data["seal_mm"],
+                track,
+                el_no,
+                verdict["reason"],
+                actor,
+                now_iso(),
+            ),
+        )
 
 
 def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
@@ -39,13 +64,42 @@ def create_item(payload: dict[str, Any], actor: str) -> dict[str, Any]:
     cols = ['frame_no', 'batch_no', 'seal_mm', 'status', 'note', 'actor', 'created_at', 'updated_at']
     values = [data.get(c) for c in cols]
     ph = ", ".join("?" for _ in cols)
+    from services.elred import el_verdict
+    from services.els_svc import append_red_note
+
     with connect() as conn:
-        cur = conn.execute(
-            "INSERT INTO frame_pack (" + ", ".join(cols) + ") VALUES (" + ph + ")",
-            values,
-        )
-        conn.commit()
-        item_id = int(cur.lastrowid)
+        verdict = el_verdict(data["batch_no"], conn=conn)
+        if verdict["verdict"] == "red":
+            # 甲侧：同事务拒写主边，铝框血缘边同写零增（本事务不落 frame_pack/frame_lineage）
+            # 乙侧：压框意图沉旁路账册双轨影子包，主边框封装席零改
+            _shadow_double_write(conn, data, verdict, data["actor"])
+            # 红灯说明回 EL 结果详情（只追加说明，不动状态/隐裂比：缺陷档不洗白）
+            append_red_note(
+                conn,
+                int(verdict["row"]["id"]),
+                f"[红灯拦截] 边框封装席压框意图 frame_no={data['frame_no']} 已拒；{verdict['reason']}",
+                data["actor"],
+            )
+            conn.commit()
+            audit("frame_shadow", int(verdict["row"]["id"]), "shadow", "红灯压框意图双轨沉档", data["actor"])
+            raise ValueError(f"EL红灯禁压框：{verdict['reason']}；意图已沉旁路账册双轨影子档（只读归档）")
+        try:
+            cur = conn.execute(
+                "INSERT INTO frame_pack (" + ", ".join(cols) + ") VALUES (" + ph + ")",
+                values,
+            )
+            item_id = int(cur.lastrowid)
+            # 铝框血缘边与主边同事务双写，账实同源
+            el_ref = (verdict.get("row") or {}).get("el_no")
+            conn.execute(
+                "INSERT INTO frame_lineage(frame_no, batch_no, el_no, track, actor, created_at)"
+                " VALUES (?,?,?,?,?,?)",
+                (data["frame_no"], data["batch_no"], el_ref, "main", data["actor"], now_iso()),
+            )
+            conn.commit()
+        except sqlite3.IntegrityError:
+            conn.rollback()
+            raise ValueError("同组件已有一笔边框封装入账：两名封装员并发压框至多一笔")
     audit("frame_pack", item_id, "create", "边框封装写入", actor)
     item = get_item(item_id)
     if not item:

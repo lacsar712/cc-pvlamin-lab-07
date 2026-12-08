@@ -2,11 +2,21 @@
 (function () {
   const api = "/api/cures";
   const title = "固化温区";
+  async function renderBoard() {
+    const box = document.getElementById("cure-board");
+    if (!box) return;
+    const b = await PV.get("/api/gate/board");
+    const red = b.red_batches || [];
+    box.innerHTML = red.length
+      ? red.map((x) => `<span class="chip err">${x} · EL红灯·禁止示完成</span>`).join(" ")
+      : '<span class="chip ok">无红灯批次，看板无假完成</span>';
+  }
   async function refresh() {
     const rows = await PV.get(api);
     PV.renderTable(document.getElementById("data-table"), rows.items || [], ["id", "status", "note"]);
     const sum = await PV.get(api + "/summary");
     document.getElementById("summary-box").textContent = JSON.stringify(sum, null, 2);
+    await renderBoard();
   }
   function bind() {
     PV.wireChrome();

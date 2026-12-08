@@ -86,6 +86,26 @@ CREATE TABLE IF NOT EXISTS frame_pack(
   created_at TEXT,
   updated_at TEXT
 );
+CREATE TABLE IF NOT EXISTS frame_lineage(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  frame_no TEXT NOT NULL,
+  batch_no TEXT NOT NULL,
+  el_no TEXT,
+  track TEXT NOT NULL DEFAULT 'main',
+  actor TEXT,
+  created_at TEXT
+);
+CREATE TABLE IF NOT EXISTS frame_shadow(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  frame_no TEXT NOT NULL,
+  batch_no TEXT NOT NULL,
+  seal_mm REAL,
+  track TEXT NOT NULL,
+  el_no TEXT,
+  reason TEXT,
+  actor TEXT,
+  created_at TEXT
+);
 CREATE TABLE IF NOT EXISTS lamin_cert(
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   cert_no TEXT NOT NULL,
@@ -124,6 +144,11 @@ def connect() -> sqlite3.Connection:
 def ensure_db() -> None:
     with connect() as conn:
         conn.executescript(SCHEMA)
+        # 同组件压框至多一笔入账：主边批号唯一（争用门闩）
+        try:
+            conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS ux_frame_pack_batch ON frame_pack(batch_no)")
+        except sqlite3.IntegrityError:
+            pass
         conn.commit()
 
 
